@@ -244,7 +244,7 @@ When `development: true` is set:
 
 ## GitHub Actions
 
-semrel can be used as a GitHub Action:
+Use the dedicated **[`greatliontech/semrel-action`](https://github.com/greatliontech/semrel-action)** repository for GitHub Actions workflows (Node 24, SHA-256 binary verification, SemVer release discovery, and optional keyless `gitsign` tag signing):
 
 ```yaml
 name: Release
@@ -256,38 +256,24 @@ on:
 jobs:
   release:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
+          fetch-tags: true
 
-      - uses: greatliontech/semrel@main
+      - uses: greatliontech/semrel-action@v0
         id: semrel
         with:
-          releaseToken: ${{ secrets.RELEASE_TOKEN }}
           release: true
+          release-token: ${{ secrets.RELEASE_TOKEN }}
 
       - run: echo "Next version is ${{ steps.semrel.outputs.next-version }}"
 ```
 
-### Action Inputs
-
-| Input | Description | Default |
-|-------|-------------|---------|
-| `token` | GitHub token to download the semrel binary | `github.token` |
-| `releaseToken` | Token for creating releases (use a PAT or GitHub App token to trigger other workflows) | `github.token` |
-| `tag` | Tag of semrel release to install | `latest` |
-| `prerelease` | Prerelease suffix | |
-| `build` | Build metadata | |
-| `prefix` | Version prefix | `v` |
-| `release` | Create GitHub release | `false` |
-
-### Action Outputs
-
-| Output | Description |
-|--------|-------------|
-| `next-version` | The calculated next version |
-| `current-version` | The current/latest version |
+> **Note:** The legacy root `action.yml` in this repository is frozen at `semrel` **`0.7.0`** strictly for backwards compatibility while existing workflows migrate to `greatliontech/semrel-action`. See [`greatliontech/semrel-action`](https://github.com/greatliontech/semrel-action) for the full input and output reference.
 
 ## Exit Codes
 
