@@ -157,40 +157,44 @@ func (r *rootCommand) runE(cmd *cobra.Command, args []string) error {
 	nextTag := fmt.Sprintf("%s%s", r.cfg.Prefix(), next.String())
 
 	if r.createTag || r.cfg.CreateTag() {
-		head, err := r.repo.Head()
-		if err != nil {
-			return err
-		}
-
-		var auth transport.AuthMethod
-		if un := os.Getenv("SEMREL_AUTH_USERNAME"); un != "" {
-			r.authUsername = un
-		}
-		if pw := os.Getenv("SEMREL_AUTH_PASSWORD"); pw != "" {
-			r.authPassword = pw
-		}
-		if tok := os.Getenv("SEMREL_AUTH_TOKEN"); tok != "" {
-			r.authToken = tok
-		}
-
-		if r.authUsername != "" && r.authPassword != "" {
-			auth = &http.BasicAuth{
-				Username: r.authUsername,
-				Password: r.authPassword,
+		if r.dryRun {
+			slog.Debug("dry-run: would create tag", "tag", nextTag)
+		} else {
+			head, err := r.repo.Head()
+			if err != nil {
+				return err
 			}
-		}
 
-		if r.authToken != "" {
-			auth = &http.BasicAuth{
-				Username: "git",
-				Password: r.authToken,
+			var auth transport.AuthMethod
+			if un := os.Getenv("SEMREL_AUTH_USERNAME"); un != "" {
+				r.authUsername = un
 			}
-		}
+			if pw := os.Getenv("SEMREL_AUTH_PASSWORD"); pw != "" {
+				r.authPassword = pw
+			}
+			if tok := os.Getenv("SEMREL_AUTH_TOKEN"); tok != "" {
+				r.authToken = tok
+			}
 
-		pushTag := r.pushTag || r.cfg.PushTag()
-		err = r.repo.CreateTag(nextTag, head, pushTag, auth)
-		if err != nil {
-			return err
+			if r.authUsername != "" && r.authPassword != "" {
+				auth = &http.BasicAuth{
+					Username: r.authUsername,
+					Password: r.authPassword,
+				}
+			}
+
+			if r.authToken != "" {
+				auth = &http.BasicAuth{
+					Username: "git",
+					Password: r.authToken,
+				}
+			}
+
+			pushTag := r.pushTag || r.cfg.PushTag()
+			err = r.repo.CreateTag(nextTag, head, pushTag, auth)
+			if err != nil {
+				return err
+			}
 		}
 	}
 

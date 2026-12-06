@@ -14,6 +14,7 @@ import (
 	"github.com/go-git/go-git/v5/config"
 	"github.com/go-git/go-git/v5/plumbing"
 	"github.com/go-git/go-git/v5/plumbing/object"
+	"github.com/go-git/go-git/v5/plumbing/storer"
 	"github.com/go-git/go-git/v5/plumbing/transport"
 	"github.com/greatliontech/semrel/pkg/semrel"
 )
@@ -103,6 +104,73 @@ type versionReference struct {
 	ref *plumbing.Reference
 }
 
+const maxTagPeelDepth = 16
+
+// peelTagCommit resolves lightweight, annotated, signed, symbolic, and chained
+// tags to their underlying commit hash. It returns ok=false when the tag is
+// broken, cyclic, zero-hash, targets a non-commit object (such as a blob or
+// tree), or exceeds maxTagPeelDepth.
+func (r *Repo) peelTagCommit(ref *plumbing.Reference) (plumbing.Hash, bool, error) {
+	if ref.Type() == plumbing.SymbolicReference {
+		resolved, err := r.repo.Reference(ref.Name(), true)
+		if err != nil {
+			if errors.Is(err, plumbing.ErrReferenceNotFound) || errors.Is(err, storer.ErrMaxResolveRecursion) {
+				return plumbing.ZeroHash, false, nil
+			}
+			return plumbing.ZeroHash, false, err
+		}
+		ref = resolved
+	}
+
+	cur := ref.Hash()
+	for depth := 0; depth < maxTagPeelDepth; depth++ {
+		if cur.IsZero() {
+			return plumbing.ZeroHash, false, nil
+		}
+		enc, err := r.repo.Storer.EncodedObject(plumbing.AnyObject, cur)
+		if err != nil {
+			if errors.Is(err, plumbing.ErrObjectNotFound) {
+				if depth > 0 {
+					// A tag object declared TargetType TagObject, but the target tag is missing.
+					return plumbing.ZeroHash, false, nil
+				}
+				// Preserve shallow-clone behavior where a lightweight tag's commit is not fetched.
+				return cur, true, nil
+			}
+			return plumbing.ZeroHash, false, err
+		}
+
+		switch enc.Type() {
+		case plumbing.CommitObject:
+			if depth > 0 {
+				// Prior tag claimed TargetType TagObject, not CommitObject.
+				return plumbing.ZeroHash, false, nil
+			}
+			return cur, true, nil
+		case plumbing.TagObject:
+			tagObj, err := object.DecodeTag(r.repo.Storer, enc)
+			if err != nil {
+				return plumbing.ZeroHash, false, err
+			}
+			if tagObj.Target.IsZero() {
+				return plumbing.ZeroHash, false, nil
+			}
+			switch tagObj.TargetType {
+			case plumbing.CommitObject:
+				return tagObj.Target, true, nil
+			case plumbing.TagObject:
+				cur = tagObj.Target
+				continue
+			default:
+				return plumbing.ZeroHash, false, nil
+			}
+		default:
+			return plumbing.ZeroHash, false, nil
+		}
+	}
+	return plumbing.ZeroHash, false, nil
+}
+
 func (r *Repo) CurrentVersion(currentBranchOnly bool) (*semver.Version, *plumbing.Reference, error) {
 	currentBranchRefs := mapset.NewSet[plumbing.Hash]()
 
@@ -135,15 +203,24 @@ func (r *Repo) CurrentVersion(currentBranchOnly bool) (*semver.Version, *plumbin
 	versions := []versionReference{}
 
 	err = titr.ForEach(func(ref *plumbing.Reference) error {
-		if currentBranchOnly {
-			if !currentBranchRefs.Contains(ref.Hash()) {
-				return nil
-			}
-		}
 		ver, err := semver.NewVersion(ref.Name().Short())
-		if err == nil {
-			versions = append(versions, versionReference{ver: ver, ref: ref})
+		if err != nil {
+			return nil
 		}
+		commitHash, ok, err := r.peelTagCommit(ref)
+		if err != nil {
+			return err
+		}
+		if !ok {
+			return nil
+		}
+		if currentBranchOnly && !currentBranchRefs.Contains(commitHash) {
+			return nil
+		}
+		versions = append(versions, versionReference{
+			ver: ver,
+			ref: plumbing.NewHashReference(ref.Name(), commitHash),
+		})
 		return nil
 	})
 	if err != nil {
