@@ -225,7 +225,7 @@ Breaking changes can be indicated in two ways:
 When `development: true` is set:
 
 - Initial version starts at `0.1.0` instead of `1.0.0`
-- Breaking changes on `0.x.x` versions bump the patch version instead of major
+- Breaking changes on `0.x.x` versions bump the minor version instead of major
 - Once you reach `1.0.0`, breaking changes behave normally
 
 ## Environment Variables

@@ -72,16 +72,16 @@ func TestNextVersion(t *testing.T) {
 			expected: "1.1.0",
 		},
 		{
-			name:    "empty commits with default bump none",
-			current: semver.MustParse("1.0.0"),
-			commits: []*Commit{},
+			name:     "empty commits with default bump none",
+			current:  semver.MustParse("1.0.0"),
+			commits:  []*Commit{},
 			cfg:      mustConfig(t),
 			expected: "1.0.0",
 		},
 		{
-			name:    "empty commits with default bump patch",
-			current: semver.MustParse("1.0.0"),
-			commits: []*Commit{},
+			name:     "empty commits with default bump patch",
+			current:  semver.MustParse("1.0.0"),
+			commits:  []*Commit{},
 			cfg:      mustConfig(t, WithDefaultBump(BumpPatch)),
 			expected: "1.0.1",
 		},
@@ -95,13 +95,13 @@ func TestNextVersion(t *testing.T) {
 			expected: "1.0.1",
 		},
 		{
-			name:    "development mode - major=0 with breaking change bumps patch",
-			current: semver.MustParse("0.5.0"),
+			name:    "development mode - major=0 with breaking change bumps minor",
+			current: semver.MustParse("0.5.2"),
 			commits: []*Commit{
-				{Type: "feat", Attention: true, Description: "breaking feature"},
+				{Type: "fix", Attention: true, Description: "breaking fix"},
 			},
 			cfg:      mustConfig(t, WithDevelopment()),
-			expected: "0.5.1",
+			expected: "0.6.0",
 		},
 		{
 			name:    "development mode - major>0 with breaking change bumps major",
@@ -114,12 +114,21 @@ func TestNextVersion(t *testing.T) {
 		},
 		{
 			name:    "development mode - minor bump unchanged",
-			current: semver.MustParse("0.5.0"),
+			current: semver.MustParse("0.5.2"),
 			commits: []*Commit{
 				{Type: "feat", Description: "add feature"},
 			},
 			cfg:      mustConfig(t, WithDevelopment()),
 			expected: "0.6.0",
+		},
+		{
+			name:    "development mode - patch bump unchanged",
+			current: semver.MustParse("0.5.2"),
+			commits: []*Commit{
+				{Type: "fix", Description: "fix something"},
+			},
+			cfg:      mustConfig(t, WithDevelopment()),
+			expected: "0.5.3",
 		},
 		{
 			name:    "custom major types",

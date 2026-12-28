@@ -19,7 +19,7 @@ func NextVersion(current *semver.Version, commits []*Commit, cfg *Config) semver
 	if currentBump == BumpMajor {
 		if cfg.IsDevelopment() {
 			if current.Major() == 0 {
-				return current.IncPatch()
+				return current.IncMinor()
 			}
 		}
 		return current.IncMajor()
